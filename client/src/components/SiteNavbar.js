@@ -1,7 +1,6 @@
 import Identicon from 'identicon.js';
 import { Container, Nav, Navbar } from "react-bootstrap";
 import { Link, useNavigate } from 'react-router-dom';
-import logo from '../assets/logo.png'
 
 const SiteNavbar = ({token, account, setAccount, setToken}) => {
     const navigate = useNavigate()
@@ -14,9 +13,14 @@ const SiteNavbar = ({token, account, setAccount, setToken}) => {
         navigate('/login');
     }
     return (
-        <Navbar collapseOnSelect expand="md" variant="dark" bg='coolColor' fixed="top" className="site-navbar">
+        <Navbar collapseOnSelect expand="md" fixed="top" className="site-navbar">
             <Container>
-                <Navbar.Brand as={Link} to="/"><img className='ml-2' height="40" src={logo} /></Navbar.Brand>
+                <Navbar.Brand as={Link} to="/" className="d-flex align-items-center" style={{ textDecoration: 'none' }}>
+                    <span style={{ fontSize: '1.6rem', marginRight: '6px' }}>🏥</span>
+                    <span style={{ fontWeight: 700, fontSize: '1.4rem', letterSpacing: '0.5px', color: '#1a1a2e' }}>
+                        Medi<span style={{ color: '#0d6efd' }}>Chain</span>
+                    </span>
+                </Navbar.Brand>
                 <Nav justify>
                     { token!=='' && account!=="" ? 
                         <>

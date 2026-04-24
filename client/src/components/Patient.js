@@ -1,11 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import 'bootstrap/dist/css/bootstrap.css';
-import Form from 'react-bootstrap/Form';
-import Button from 'react-bootstrap/Button';
-import Table from 'react-bootstrap/Table'
-import Modal from 'react-bootstrap/Modal'
-import { Link } from 'react-router-dom'
+import { Form, Button, Table, Modal, Container, Row, Col } from 'react-bootstrap';
 import Web3 from 'web3'
+import { fetchRecord } from '../App'
 
 
 const Patient = ({mediChain, account, ethValue}) => {
@@ -20,121 +17,122 @@ const Patient = ({mediChain, account, ethValue}) => {
   const [transactionsList, setTransactionsList] = useState([]);
   const [showRecordModal, setShowRecordModal] = useState(false);
   const [patientRecord, setPatientRecord] = useState(null);
+  const [loaded, setLoaded] = useState(false);
 
-  const getPatientData = async () => {
-      var patient = await mediChain.methods.patientInfo(account).call();
-      setPatient(patient);
-  }
+  const loadAllData = useCallback(async () => {
+    if(!mediChain || !account || loaded) return;
+    try {
+      const pat = await mediChain.methods.patientInfo(account).call();
+      setPatient(pat);
+
+      // Get doctor access list
+      const docAddrs = await mediChain.methods.getPatientDoctorList(account).call();
+      let dt = [];
+      for(let i=0; i<docAddrs.length; i++){
+        let doctor = await mediChain.methods.doctorInfo(docAddrs[i]).call();
+        dt.push(doctor);
+      }
+      setDocList(dt);
+
+      // Get insurer list
+      const ins = await mediChain.methods.getAllInsurersAddress().call();
+      let it = [];
+      for(let i=0; i<ins.length; i++){
+        let insurerData = await mediChain.methods.insurerInfo(ins[i]).call();
+        insurerData = {...insurerData, account: ins[i]};
+        it.push(insurerData);
+      }
+      setInsurerList(it);
+
+      // Get insurer if policy active
+      if(pat.policyActive) {
+        const insurerData = await mediChain.methods.insurerInfo(pat.policy.insurer).call();
+        setInsurer(insurerData);
+      }
+
+      // Get transactions
+      const transactionsIdList = await mediChain.methods.getPatientTransactions(account).call();
+      let tr = [];
+      for(let i=transactionsIdList.length-1; i>=0; i--){
+        let transaction = await mediChain.methods.transactions(transactionsIdList[i]).call();
+        let doctor = await mediChain.methods.doctorInfo(transaction.receiver).call();
+        transaction = {...transaction, id: transactionsIdList[i], doctorEmail: doctor.email};
+        tr.push(transaction);
+      }
+      setTransactionsList(tr);
+      setLoaded(true);
+    } catch(err) {
+      console.error('Error loading patient data:', err);
+    }
+  }, [mediChain, account, loaded]);
+
   const giveAccess = (e) => {
     e.preventDefault();
-    mediChain.methods.permitAccess(docEmail).send({from: account}).on('transactionHash', (hash) => {
+    mediChain.methods.permitAccess(docEmail).send({from: account, gas: 3000000}).on('transactionHash', (hash) => {
       return window.location.href = '/login'
     })
   }
   const revokeAccess = async (email) => {
     var addr = await mediChain.methods.emailToAddress(email).call();
-    mediChain.methods.revokeAccess(addr).send({from: account}).on('transactionHash', (hash) => {
+    mediChain.methods.revokeAccess(addr).send({from: account, gas: 3000000}).on('transactionHash', (hash) => {
       return window.location.href = '/login';
     });
   }
-  const getDoctorAccessList = async () => {
-    var doc = await mediChain.methods.getPatientDoctorList(account).call();
-    let dt = [];
-    for(let i=0; i<doc.length; i++){
-      let doctor = await mediChain.methods.doctorInfo(doc[i]).call();
-      dt = [...dt, doctor]
-    }
-    setDocList(dt)
-  }
-  const getInsurer = async () => {
-    var insurer = await mediChain.methods.insurerInfo(patient.policy.insurer).call();
-    setInsurer(insurer)
-  }
-  const getInsurerList = async () => {
-    var ins = await mediChain.methods.getAllInsurersAddress().call();
-    let it = [];
-    for(let i=0; i<ins.length; i++){
-      let insurer = await mediChain.methods.insurerInfo(ins[i]).call();
-      insurer = {...insurer, account: ins[i]};
-      it = [...it, insurer]
-    }
-    setInsurerList(it)
-  }
-  const getPolicyList = async () => {
-    var policyList = await mediChain.methods.getInsurerPolicyList(buyFromInsurer).call()
-    setPolicyList(policyList);
+
+  const getPolicyList = async (insurerAddr) => {
+    var policies = await mediChain.methods.getInsurerPolicyList(insurerAddr).call()
+    setPolicyList(policies);
   }
   const purchasePolicy = async (e) => {
     e.preventDefault();
     var value = policyList[buyPolicyIndex].premium/ethValue;
-    mediChain.methods.buyPolicy(parseInt(policyList[buyPolicyIndex].id)).send({from: account, value: Web3.utils.toWei(value.toString(), 'Ether')}).on('transactionHash', (hash) => {
+    mediChain.methods.buyPolicy(parseInt(policyList[buyPolicyIndex].id)).send({from: account, gas: 3000000, value: Web3.utils.toWei(value.toString(), 'Ether')}).on('transactionHash', (hash) => {
       return window.location.href = '/login'
     })
   }
-  const getTransactionsList = async () => {
-    var transactionsIdList = await mediChain.methods.getPatientTransactions(account).call();
-    let tr = [];
-    for(let i=transactionsIdList.length-1; i>=0; i--){
-        let transaction = await mediChain.methods.transactions(transactionsIdList[i]).call();
-        let doctor = await mediChain.methods.doctorInfo(transaction.receiver).call();
-        transaction = {...transaction, id: transactionsIdList[i], doctorEmail: doctor.email}
-        tr = [...tr, transaction];
-    }
-    setTransactionsList(tr);
-  }
   const settlePayment = async (e, transaction) => {
     let value = transaction.value/ethValue;
-      mediChain.methods.settleTransactionsByPatient(transaction.id).send({from: account, value: Web3.utils.toWei(value.toString(), 'Ether')}).on('transactionHash', (hash) => {
+      mediChain.methods.settleTransactionsByPatient(transaction.id).send({from: account, gas: 3000000, value: Web3.utils.toWei(value.toString(), 'Ether')}).on('transactionHash', (hash) => {
         return window.location.href = '/login'
     })
   }
 
   const handleCloseRecordModal = () => setShowRecordModal(false);
   const handleShowRecordModal = async () => {
-    var record = {}
-    await fetch(`${process.env.REACT_APP_INFURA_DEDICATED_GATEWAY}/ipfs/${patient.record}`)
-      .then(res => res.json())
-      .then(data => record = data)
-    await setPatientRecord(record);
-    await setShowRecordModal(true);
+    var record = await fetchRecord(patient.record);
+    if(!record) {
+      record = { name: patient.name, email: patient.email, age: patient.age, address: account, treatments: [] };
+    }
+    setPatientRecord(record);
+    setShowRecordModal(true);
   }
 
   useEffect(() => {
     if(account === "") return window.location.href = '/login'
-    if(!patient) getPatientData()
-    if(docList.length === 0) getDoctorAccessList();
-    if(patient?.policyActive) getInsurer();
-    if(insurerList.length === 0) getInsurerList();
-    if(buyFromInsurer) getPolicyList();
-    if(transactionsList.length === 0) getTransactionsList();
-  }, [patient, docList, insurerList, buyFromInsurer, transactionsList])
+    loadAllData();
+  }, [loadAllData])
 
   return (
-    <div>
+    <Container fluid className="px-4">
       { patient ?
-        <>
-          <div className='box'>
-            <h2>Patient's Profile</h2>
-            <Form>
-              <Form.Group>
-                <Form.Label>Name: {patient.name}</Form.Label>
-              </Form.Group>
-              <Form.Group>
-                <Form.Label>Email address: {patient.email}</Form.Label>
-              </Form.Group>
-              <Form.Group>
-                <Form.Label>Age: {patient.age}</Form.Label>
-              </Form.Group>
-              <Form.Group>
-                <Form.Label>Address: {account}</Form.Label>
-              </Form.Group>
-            </Form>
-            <div>
-              <span>Your records are stored here: &nbsp; &nbsp;</span>
-              <Button variant="coolColor" style={{width: "20%", height: "4vh"}} onClick={handleShowRecordModal}>View Records</Button>
+        <Row className="mt-4">
+          <Col lg={4} className="mb-4">
+            <div className='box h-100'>
+              <h4>Patient's Profile</h4>
+              <div className="mt-4">
+                <p><strong>Name:</strong> {patient.name}</p>
+                <p><strong>Email:</strong> {patient.email}</p>
+                <p><strong>Age:</strong> {patient.age}</p>
+                <p><strong>Address:</strong> <span className="text-break">{account}</span></p>
+              </div>
+              <div className="mt-4 pt-3 border-top">
+                <span className="d-block mb-3 text-muted">Your records are stored securely on the ledger.</span>
+                <Button variant="coolColor" className="w-100" onClick={handleShowRecordModal}>View Records</Button>
+              </div>
             </div>
-          </div>
-          <div className='box'>
+          </Col>
+          <Col lg={8} className="mb-4">
+            <div className='box mb-4'>
             <h2>Share Your Medical Record with Doctor</h2>
             <Form onSubmit={giveAccess}>
               <Form.Group className="mb-3">
@@ -173,79 +171,85 @@ const Patient = ({mediChain, account, ethValue}) => {
               </tbody>
             </Table>
           </div>
-          <div className='box'>
+
+          <div className='box mb-4'>
             { patient.policyActive && insurer
               ?
               <>
-                <h2>Insurance Policy Details</h2>
-                <Form>
-                  <Form.Group>
-                    <Form.Label>Insurance Provider Name: {insurer.name}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Email address: {insurer.email}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Insurance Policy Name: {patient.policy.name}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Insurance Duration: {patient.policy.timePeriod} Year{patient.policy.timePeriod >1 ? 's': ''}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Remaining Cover Value: INR {patient.policy.coverValue}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Premium: INR {patient.policy.premium}/year</Form.Label>
-                  </Form.Group>
-                </Form>
+                <h4>Insurance Policy Details</h4>
+                <Row className="mt-4">
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Provider Name</p>
+                    <p className="fw-bold">{insurer.name}</p>
+                    <p className="text-muted mb-1 mt-3">Email Address</p>
+                    <p className="fw-bold">{insurer.email}</p>
+                    <p className="text-muted mb-1 mt-3">Policy Name</p>
+                    <p className="fw-bold">{patient.policy.name}</p>
+                  </Col>
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Duration</p>
+                    <p className="fw-bold">{patient.policy.timePeriod} Year{patient.policy.timePeriod > 1 ? 's' : ''}</p>
+                    <p className="text-muted mb-1 mt-3">Remaining Cover</p>
+                    <p className="fw-bold text-success">INR {patient.policy.coverValue}</p>
+                    <p className="text-muted mb-1 mt-3">Premium</p>
+                    <p className="fw-bold">INR {patient.policy.premium}/year</p>
+                  </Col>
+                </Row>
               </>
               :
               <>
-                <h2>Buy Insurance Policy</h2>
-                <Form onSubmit={purchasePolicy}>
-                  <Form.Group className='mb-3'>
-                    <Form.Label>Select Insurance Provider:</Form.Label>
-                    <Form.Select onChange={(e) => {
-                      setBuyFromInsurer(e.target.value)
-                      getPolicyList()
-                    }}>
-                      <option>Choose</option>
-                      {
-                        insurerList.length > 0
-                        ? insurerList.map((ins, idx) => {
-                          return <option key={idx} value={ins.account}>{ins.name}</option>
-                        })
-                        : <></>
-                      }
-                    </Form.Select>
-                  </Form.Group>
-                  <Form.Group className='mb-3'>
-                    <Form.Label>Select Insurance Policy:</Form.Label>
-                    <Form.Select onChange={(e) => setBuyPolicyIndex(e.target.value)}>
-                      <option>Choose</option>
-                      {
-                        policyList.length > 0
-                        ? policyList.map((pol, idx) => {
-                          return <option key={idx} value={idx}>{pol.name}</option>
-                        })
-                        : <></>
-                      }
-                    </Form.Select>
-                  </Form.Group>
-                  { policyList[buyPolicyIndex]
-                    ? <div>
-                        <p>Policy Name: {policyList[buyPolicyIndex].name}</p>
-                        <p>Duration: {policyList[buyPolicyIndex].timePeriod} Year{policyList[buyPolicyIndex].timePeriod >1 ? 's': ''}</p>
-                        <p>Cover Value: INR {policyList[buyPolicyIndex].coverValue}</p>
-                        <p>Premium: INR {policyList[buyPolicyIndex].premium}/year</p>
+                <h4>Buy Insurance Policy</h4>
+                <Form onSubmit={purchasePolicy} className="mt-4">
+                  <Row>
+                    <Col md={6}>
+                      <Form.Group className='mb-3'>
+                        <Form.Label>Select Insurance Provider:</Form.Label>
+                        <Form.Select onChange={(e) => {
+                          setBuyFromInsurer(e.target.value)
+                          getPolicyList(e.target.value)
+                        }}>
+                          <option>Choose</option>
+                          {
+                            insurerList.length > 0
+                            ? insurerList.map((ins, idx) => {
+                              return <option key={idx} value={ins.account}>{ins.name}</option>
+                            })
+                            : <></>
+                          }
+                        </Form.Select>
+                      </Form.Group>
+                    </Col>
+                    <Col md={6}>
+                      <Form.Group className='mb-3'>
+                        <Form.Label>Select Insurance Policy:</Form.Label>
+                        <Form.Select onChange={(e) => setBuyPolicyIndex(e.target.value)}>
+                          <option>Choose</option>
+                          {
+                            policyList.length > 0
+                            ? policyList.map((pol, idx) => {
+                              return <option key={idx} value={idx}>{pol.name}</option>
+                            })
+                            : <></>
+                          }
+                        </Form.Select>
+                      </Form.Group>
+                    </Col>
+                  </Row>
+                  
+                  { policyList[buyPolicyIndex] && 
+                    <div className="bg-light p-3 rounded mb-4 mt-2 border">
+                        <p className="mb-1"><strong>Policy Name:</strong> {policyList[buyPolicyIndex].name}</p>
+                        <p className="mb-1"><strong>Duration:</strong> {policyList[buyPolicyIndex].timePeriod} Year{policyList[buyPolicyIndex].timePeriod > 1 ? 's' : ''}</p>
+                        <p className="mb-1"><strong>Cover Value:</strong> INR {policyList[buyPolicyIndex].coverValue}</p>
+                        <p className="mb-0"><strong>Premium:</strong> INR {policyList[buyPolicyIndex].premium}/year</p>
                     </div>
-                    : <></>
                   }
                   <Button variant="coolColor" type="submit">Buy Policy</Button>
                 </Form>
               </>
             }
           </div>
+
           <div className='box'>
             <h2>List of Transactions</h2>
               <Table striped bordered hover size="sm">
@@ -281,26 +285,34 @@ const Patient = ({mediChain, account, ethValue}) => {
                 </tbody>
               </Table>
           </div>
-          { patientRecord ? <Modal id="modal" size="lg" centered show={showRecordModal} onHide={handleCloseRecordModal}>
+          </Col>
+        </Row>
+        : <div className="text-center mt-5"><div className="spinner-border text-primary" role="status"><span className="visually-hidden">Loading...</span></div></div>
+      }
+      
+      { patientRecord && 
+        <Modal id="modal" size="lg" centered show={showRecordModal} onHide={handleCloseRecordModal}>
             <Modal.Header closeButton>
-              <Modal.Title id="modalTitle">Medical Record:</Modal.Title>
+              <Modal.Title id="modalTitle">Medical Record</Modal.Title>
             </Modal.Header>
             <Modal.Body>
-                <Form>
-                  <Form.Group>
-                    <Form.Label>Patient Name: {patientRecord.name}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Patient Email: {patientRecord.email}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Patient Age: {patientRecord.age}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Address: {patientRecord.address}</Form.Label>
-                  </Form.Group>
-                  <Table id='records' striped bordered hover size="sm">
-                    <thead>
+                <Row className="mb-4">
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Patient Name</p>
+                    <p className="fw-bold">{patientRecord.name}</p>
+                    <p className="text-muted mb-1 mt-3">Patient Age</p>
+                    <p className="fw-bold">{patientRecord.age}</p>
+                  </Col>
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Patient Email</p>
+                    <p className="fw-bold">{patientRecord.email}</p>
+                    <p className="text-muted mb-1 mt-3">Address</p>
+                    <p className="fw-bold text-break">{patientRecord.address}</p>
+                  </Col>
+                </Row>
+                <div className="table-responsive">
+                  <Table id='records' striped hover className="border">
+                    <thead className="bg-light">
                       <tr>
                         <th>Sr.&nbsp;No.</th>
                         <th>Doctor&nbsp;Email</th>
@@ -311,7 +323,7 @@ const Patient = ({mediChain, account, ethValue}) => {
                       </tr>
                     </thead>
                     <tbody>
-                      { patientRecord.treatments.length > 0 ?
+                      { patientRecord.treatments && patientRecord.treatments.length > 0 ?
                           patientRecord.treatments.map((treatment, idx) => {
                             return (
                               <tr key={idx+1}>
@@ -322,34 +334,29 @@ const Patient = ({mediChain, account, ethValue}) => {
                                 <td>{treatment.treatment}</td>
                                 <td>
                                   { treatment.prescription ? 
-                                    <Link to={`${process.env.REACT_APP_INFURA_DEDICATED_GATEWAY}/ipfs/${treatment.prescription}`} target="_blank"><Button variant="coolColor">View</Button></Link>
-                                    : "No document uploaded"
+                                    <span className="badge bg-secondary">Stored: {treatment.prescription.substring(0,10)}...</span>
+                                    : <span className="text-muted">No document</span>
                                   }
                                 </td>
                               </tr>
                             )
                           })
-                        : <></>
+                        : <tr><td colSpan="6" className="text-center text-muted py-4">No treatments recorded yet.</td></tr>
                       }
                     </tbody>
                   </Table>
-                </Form>
+                </div>
             </Modal.Body>
             <Modal.Footer>
               <Button variant="secondary" onClick={handleCloseRecordModal}>
                 Close
               </Button>
             </Modal.Footer>
-          </Modal> : <></>
-          }
-        </>
-        : <div>Loading...</div>
+          </Modal>
       }
-    </div>
+    </Container>
   )
 }
 
 
 export default Patient
-
-

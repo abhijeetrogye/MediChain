@@ -1,11 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import 'bootstrap/dist/css/bootstrap.css';
-import Form from 'react-bootstrap/Form';
-import Button from 'react-bootstrap/Button';
-import Table from 'react-bootstrap/Table'
-import Modal from 'react-bootstrap/Modal';
+import { Form, Button, Table, Modal, Container, Row, Col } from 'react-bootstrap';
 import { Buffer } from 'buffer';
-import { Link } from 'react-router-dom'
+import { fetchRecord } from '../App'
 
 
 const Doctor = ({ipfs, mediChain, account}) => {
@@ -20,33 +17,39 @@ const Doctor = ({ipfs, mediChain, account}) => {
   const [showModal, setShowModal] = useState(false);
   const [showRecordModal, setShowRecordModal] = useState(false);
   const [transactionsList, setTransactionsList] = useState([]);
+  const [loaded, setLoaded] = useState(false);
 
-  const getDoctorData = async () => {
-    var doctor = await mediChain.methods.doctorInfo(account).call();
-    setDoctor(doctor);
-  }
-  const getPatientAccessList = async () => {
-    var pat = await mediChain.methods.getDoctorPatientList(account).call();
-    let pt = []
-    for(let i=0; i<pat.length; i++){
-      let patient = await mediChain.methods.patientInfo(pat[i]).call();
-      patient = { ...patient, account:pat[i] }
-      pt = [...pt, patient]
-    }
-    setPatList(pt);
-  }
-  const getTransactionsList = async () => {
-    var transactionsIdList = await mediChain.methods.getDoctorTransactions(account).call();
-    let tr = [];
-    for(let i=transactionsIdList.length-1; i>=0; i--){
+  const loadAllData = useCallback(async () => {
+    if(!mediChain || !account || loaded) return;
+    try {
+      const doc = await mediChain.methods.doctorInfo(account).call();
+      setDoctor(doc);
+
+      const pat = await mediChain.methods.getDoctorPatientList(account).call();
+      let pt = [];
+      for(let i=0; i<pat.length; i++){
+        let p = await mediChain.methods.patientInfo(pat[i]).call();
+        p = { ...p, account: pat[i] };
+        pt.push(p);
+      }
+      setPatList(pt);
+
+      const transactionsIdList = await mediChain.methods.getDoctorTransactions(account).call();
+      let tr = [];
+      for(let i=transactionsIdList.length-1; i>=0; i--){
         let transaction = await mediChain.methods.transactions(transactionsIdList[i]).call();
         let sender = await mediChain.methods.patientInfo(transaction.sender).call();
         if(!sender.exists) sender = await mediChain.methods.insurerInfo(transaction.sender).call();
-        transaction = {...transaction, id: transactionsIdList[i], senderEmail: sender.email}
-        tr = [...tr, transaction];
+        transaction = {...transaction, id: transactionsIdList[i], senderEmail: sender.email};
+        tr.push(transaction);
+      }
+      setTransactionsList(tr);
+      setLoaded(true);
+    } catch(err) {
+      console.error('Error loading doctor data:', err);
     }
-    setTransactionsList(tr);
-  }
+  }, [mediChain, account, loaded]);
+
   const captureFile = async (e) => {
     e.preventDefault()
     const file = e.target.files[0];
@@ -57,41 +60,32 @@ const Doctor = ({ipfs, mediChain, account}) => {
     }
   }
 
-
   const handleCloseModal = () => setShowModal(false);
   const handleCloseRecordModal = () => setShowRecordModal(false);
   const handleShowModal = async (patient) => {
-    await setPatient(patient);
-    await setShowModal(true);
+    setPatient(patient);
+    setShowModal(true);
   }
   const handleShowRecordModal = async (patient) => {
-    var record = {}
-    await fetch(`${process.env.REACT_APP_INFURA_DEDICATED_GATEWAY}/ipfs/${patient.record}`)
-      .then(res => res.json())
-      .then(data => record = data)
-    await setPatientRecord(record);
-    await setShowRecordModal(true);
+    var record = await fetchRecord(patient.record);
+    if(!record) {
+      record = { name: patient.name, email: patient.email, age: patient.age, address: patient.account, treatments: [] };
+    }
+    setPatientRecord(record);
+    setShowRecordModal(true);
   }
   const submitDiagnosis = async (e) => {
     e.preventDefault()
     let file = "";
     if(fileBuffer) {
-      await ipfs.add(fileBuffer).then((res, error) => {
-        if(error){
-          console.log(error)
-        }else{
-          file = res.path
-        }
-      })
+      const res = await ipfs.add(fileBuffer);
+      file = res.path;
     }
-    var record = {}
-    await fetch(`${process.env.REACT_APP_INFURA_DEDICATED_GATEWAY}/ipfs/${patient.record}`)
-      .then(res => res.json())
-      .then(data => {
-        record = data;
-      })
+    var record = await fetchRecord(patient.record);
+    if(!record) {
+      record = { name: patient.name, email: patient.email, age: patient.age, address: patient.account, treatments: [] };
+    }
     const date = new Date();
-
     const formattedDate = date.toLocaleString("en-GB", {
       day: "numeric",
       month: "short",
@@ -101,103 +95,97 @@ const Doctor = ({ipfs, mediChain, account}) => {
     });
     record.treatments = [ {disease, treatment, charges, prescription: file, date: formattedDate, doctorEmail: doctor.email}, ...record.treatments ]
     record = Buffer(JSON.stringify(record))
-    ipfs.add(record).then((result, error) => {
-      if(error){
-        console.log(error);
-        return;
-      }else{
-        mediChain.methods.insuranceClaimRequest(patient.account, result.path, charges).send({from: account}).on('transactionHash', (hash) => {
-          return window.location.href = '/login'
-        })
-      }
+    const result = await ipfs.add(record);
+    mediChain.methods.insuranceClaimRequest(patient.account, result.path, charges).send({from: account, gas: 3000000}).on('transactionHash', (hash) => {
+      return window.location.href = '/login'
     })
   }
 
-
   useEffect(() => {
     if(account === "") return window.location.href = '/login'
-    if(!doctor) getDoctorData()
-    if(patList.length === 0) getPatientAccessList();
-    if(transactionsList.length === 0) getTransactionsList();
-  }, [doctor, patList, transactionsList])
-
+    loadAllData();
+  }, [loadAllData])
 
   return (
-    <div>
+    <Container fluid className="px-4">
       { doctor ?
         <>
-          <div className='box'>
-            <h2>Doctor's Profile</h2>
-            <Form>
-              <Form.Group>
-                <Form.Label>Name: Dr. {doctor.name}</Form.Label>
-              </Form.Group>
-              <Form.Group>
-                <Form.Label>Email: {doctor.email}</Form.Label>
-              </Form.Group>
-              <Form.Group>
-                <Form.Label>Address: {account}</Form.Label>
-              </Form.Group>
-            </Form>
-          </div>
-          <div className='box'>
-            <h2>List of Patient's Medical Records</h2>
-            <Table id='records' striped bordered hover size="sm">
-              <thead>
-                <tr>
-                  <th>Sr.&nbsp;No.</th>
-                  <th>Patient&nbsp;Name</th>
-                  <th>Patient&nbsp;Email</th>
-                  <th>Action</th>
-                  <th>Records</th>
-                </tr>
-              </thead>
-              <tbody>
-                { patList.length > 0 ?
-                  patList.map((pat, idx) => {
-                    return (
-                      <tr key={idx+1}>
-                        <td>{idx+1}</td>
-                        <td>{pat.name}</td>
-                        <td>{pat.email}</td>
-                        <td><Button variant='coolColor' onClick={(e) => handleShowModal(pat)} >Diagnose</Button></td>
-                        <td><Button variant="coolColor" onClick={(e) => handleShowRecordModal(pat)} >View</Button></td>
-                      </tr>
-                    )
-                  })
-                  : <></>
-                }
-              </tbody>
-            </Table>
-          </div>
-          <div className='box'>
-            <h2>List of Transactions</h2>
-              <Table striped bordered hover size="sm">
-                <thead>
+        <Row className="mt-4">
+          <Col lg={4} className="mb-4">
+            <div className='box h-100'>
+              <h4>Doctor's Profile</h4>
+              <div className="mt-4">
+                <p><strong>Name:</strong> Dr. {doctor.name}</p>
+                <p><strong>Email:</strong> {doctor.email}</p>
+                <p><strong>Address:</strong> <span className="text-break">{account}</span></p>
+              </div>
+            </div>
+          </Col>
+          <Col lg={8} className="mb-4">
+            <div className='box mb-4'>
+              <h4>Patient Medical Records</h4>
+              <div className="table-responsive mt-4">
+                <Table id='records' striped hover className="border">
+                  <thead className="bg-light">
                     <tr>
                       <th>Sr.&nbsp;No.</th>
-                      <th>Sender&nbsp;Email</th>
-                      <th>Amount</th>
-                      <th>Status</th>
+                      <th>Patient&nbsp;Name</th>
+                      <th>Patient&nbsp;Email</th>
+                      <th>Action</th>
+                      <th>Records</th>
                     </tr>
-                </thead>
-                <tbody>
-                  { transactionsList.length > 0 ? 
-                    transactionsList.map((transaction, idx) => {
-                      return (
-                        <tr key={idx+1}>
-                          <td>{idx+1}</td>
-                          <td>{transaction.senderEmail}</td>
-                          <td>{transaction.value}</td>
-                          <td>{transaction.settled ? <span className='badge rounded-pill bg-success'>Settled</span> : <span className='badge rounded-pill bg-warning'>Pending</span>}</td>
-                        </tr>
-                      )
-                    })
-                    : <></>
-                  }
-                </tbody>
-              </Table>
-          </div>
+                  </thead>
+                  <tbody>
+                    { patList.length > 0 ?
+                      patList.map((pat, idx) => {
+                        return (
+                          <tr key={idx+1}>
+                            <td>{idx+1}</td>
+                            <td>{pat.name}</td>
+                            <td>{pat.email}</td>
+                            <td><Button variant='coolColor' size="sm" onClick={(e) => handleShowModal(pat)} >Diagnose</Button></td>
+                            <td><Button variant="outline-secondary" size="sm" onClick={(e) => handleShowRecordModal(pat)} >View</Button></td>
+                          </tr>
+                        )
+                      })
+                      : <tr><td colSpan="5" className="text-center text-muted py-3">No patients assigned yet.</td></tr>
+                    }
+                  </tbody>
+                </Table>
+              </div>
+            </div>
+            <div className='box'>
+              <h4>Transactions History</h4>
+              <div className="table-responsive mt-4">
+                <Table striped hover className="border">
+                  <thead className="bg-light">
+                      <tr>
+                        <th>Sr.&nbsp;No.</th>
+                        <th>Sender&nbsp;Email</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                    { transactionsList.length > 0 ? 
+                      transactionsList.map((transaction, idx) => {
+                        return (
+                          <tr key={idx+1}>
+                            <td>{idx+1}</td>
+                            <td>{transaction.senderEmail}</td>
+                            <td>{transaction.value}</td>
+                            <td>{transaction.settled ? <span className='badge bg-success'>Settled</span> : <span className='badge bg-warning'>Pending</span>}</td>
+                          </tr>
+                        )
+                      })
+                      : <tr><td colSpan="4" className="text-center text-muted py-3">No transactions found.</td></tr>
+                    }
+                  </tbody>
+                </Table>
+              </div>
+            </div>
+          </Col>
+        </Row>
           { patient ? <Modal id="modal" size="lg" centered show={showModal} onHide={handleCloseModal}>
             <Modal.Header closeButton>
               <Modal.Title id="modalTitle">Enter diagnosis for: {patient.name}</Modal.Title>
@@ -232,26 +220,29 @@ const Doctor = ({ipfs, mediChain, account}) => {
             </Modal.Footer>
           </Modal> : <></>
           }
-          { patientRecord ? <Modal id="modal" size="lg" centered show={showRecordModal} onHide={handleCloseRecordModal}>
+          { patientRecord && 
+            <Modal id="recordModal" size="lg" centered show={showRecordModal} onHide={handleCloseRecordModal}>
             <Modal.Header closeButton>
-              <Modal.Title id="modalTitle">Medical Record:</Modal.Title>
+              <Modal.Title id="modalTitle">Medical Record</Modal.Title>
             </Modal.Header>
             <Modal.Body>
-                <Form>
-                  <Form.Group>
-                    <Form.Label>Patient Name: {patientRecord.name}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Patient Email: {patientRecord.email}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Patient Age: {patientRecord.age}</Form.Label>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label>Address: {patientRecord.address}</Form.Label>
-                  </Form.Group>
-                  <Table id='records' striped bordered hover size="sm">
-                    <thead>
+                <Row className="mb-4">
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Patient Name</p>
+                    <p className="fw-bold">{patientRecord.name}</p>
+                    <p className="text-muted mb-1 mt-3">Patient Age</p>
+                    <p className="fw-bold">{patientRecord.age}</p>
+                  </Col>
+                  <Col md={6}>
+                    <p className="text-muted mb-1">Patient Email</p>
+                    <p className="fw-bold">{patientRecord.email}</p>
+                    <p className="text-muted mb-1 mt-3">Address</p>
+                    <p className="fw-bold text-break">{patientRecord.address}</p>
+                  </Col>
+                </Row>
+                <div className="table-responsive">
+                  <Table id='recordsTable' striped hover className="border">
+                    <thead className="bg-light">
                       <tr>
                         <th>Sr.&nbsp;No.</th>
                         <th>Doctor&nbsp;Email</th>
@@ -262,7 +253,7 @@ const Doctor = ({ipfs, mediChain, account}) => {
                       </tr>
                     </thead>
                     <tbody>
-                      { patientRecord.treatments.length > 0 ?
+                      { patientRecord.treatments && patientRecord.treatments.length > 0 ?
                           patientRecord.treatments.map((treatment, idx) => {
                             return (
                               <tr key={idx+1}>
@@ -273,34 +264,32 @@ const Doctor = ({ipfs, mediChain, account}) => {
                                 <td>{treatment.treatment}</td>
                                 <td>
                                   { treatment.prescription ? 
-                                    <Link to={`${process.env.REACT_APP_INFURA_DEDICATED_GATEWAY}/ipfs/${treatment.prescription}`} target="_blank"><Button variant="coolColor">View</Button></Link>
-                                    : "No document uploaded"
+                                    <span className="badge bg-secondary">Stored: {treatment.prescription.substring(0,10)}...</span>
+                                    : <span className="text-muted">No document</span>
                                   }
                                 </td>
                               </tr>
                             )
                           })
-                        : <></>
+                        : <tr><td colSpan="6" className="text-center text-muted py-4">No treatments recorded yet.</td></tr>
                       }
                     </tbody>
                   </Table>
-                </Form>
+                </div>
             </Modal.Body>
             <Modal.Footer>
               <Button variant="secondary" onClick={handleCloseRecordModal}>
                 Close
               </Button>
             </Modal.Footer>
-          </Modal> : <></>
+          </Modal>
           }
         </>
-        : <div>Loading...</div>
+        : <div className="text-center mt-5"><div className="spinner-border text-primary" role="status"><span className="visually-hidden">Loading...</span></div></div>
       }
-    </div>
+    </Container>
   )
 }
 
 
 export default Doctor
-
-

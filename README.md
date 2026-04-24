@@ -1,114 +1,211 @@
-<hr />
+# 🏥 MediChain: A Decentralized Healthcare & Insurance Ecosystem
+**A Comprehensive Project Report on Blockchain-Based Medical Data Management**
 
-Note: There have been bugs with IPFS integration due to changes in Infura. Also, please be mindful that smart contracts have not undergone any audits and not to be used on Mainnet.
+---
 
-<hr />
+## 1. Abstract & Theoretical Background
 
-<p align="center">
-  <h1 align="center"><a href="https://medichain.biz/" target="_blank">MediChain</a></h1>
-  <p align="center">
-    Revolutionizing healthcare data management: blockchain-based medical record storage for patients and insurance companies
-  
-  https://user-images.githubusercontent.com/66792720/232314462-c424ec69-5868-4194-9311-9d9ab89e18fe.mp4
-  </p>
-</p>
+The conventional healthcare ecosystem relies heavily on centralized, siloed databases. These systems are prone to single points of failure (ransomware attacks), data fragmentation (resulting in redundant tests), and privacy vulnerabilities. Furthermore, the health insurance industry faces immense friction verifying the authenticity of medical claims, leading to delayed payouts and high fraud incidence.
 
+**MediChain** is a Decentralized Application (DApp) formulated to resolve these critical issues by leveraging the foundational properties of **Ethereum Blockchain Technology**:
+* **Immutability:** Once medical records (diagnoses, treatments) are committed to the blockchain, they cannot be altered or deleted.
+* **Decentralization:** Data authority is distributed, eliminating central points of failure.
+* **Self-Sovereign Identity:** Patients control their cryptographic keys via MetaMask, giving them complete ownership and granular access control over their medical history.
+* **Smart Contracts:** Deterministic code automatically enforces business logic for insurance policies and claims without needing a central arbitrator.
 
-<!-- TABLE OF CONTENTS -->
-<details open="open">
-  <summary>Table of Contents</summary>
-  <ol>
-  <li>
-      <a href="#getting-started">Problem Statement</a>
-  </li>
-    <li>
-      <a href="#about-the-project">About The Project</a>
-      <ul>
-      </ul>
-        <li><a href="#built-with">Built With</a></li>
-    </li>
-    <li>
-      <a href="#getting-started">Getting Started</a>
-      <ul>
-        <li><a href="#prerequisites">Prerequisites</a></li>
-        <li><a href="#running-the-project">Running the project</a></li>
-      </ul>
-    </li>
-     <li>
-      <a href="#Future Prospective">Future Prospects</a>
-     </li>
-    <!-- <li><a href="#relevant-screenshots">Relevant Screenshots</a></li> -->
-  </ol>
-</details>
+---
 
-## ℹ️ Problem Statement
+## 2. System Architecture
 
-The data privacy of patients is essential because it involves sensitive personal information, such as medical records, test results, and health history. If failed to do so it can result in various consequences, such as financial loss, identity theft, damage to reputation, and even physical harm. It can also lead to discrimination, as individuals with certain health conditions may face challenges in obtaining health insurance.
+Unlike a traditional Web 2.0 application (Client ↔ Centralized Server ↔ Database), MediChain utilizes a Web3 architecture. The frontend application does not talk to a centralized backend API; instead, it communicates directly with the decentralized Ethereum Virtual Machine (EVM) via Remote Procedure Calls (RPC).
 
-## ℹ️ About The Project
-
-Our project MediChain seeks to address these challenges by leveraging the power of blockchain to create a secure, decentralized platform for storing and sharing healthcare data. By doing so, we hope to empower patients and Insurance providers, to make more informed decisions, improve outcomes, and advance the field of healthcare as a whole.
-
-## ℹ️ Future Prospects
-1. We will be implementing insurance policy as ERC-721 Standard (i.e Non-Fungible Tokens), so as to specify the uniqueness and ownership of each insurance policy.
-2. We will be giving patients the flexibility to buy health insurance policy according to their preference instead of defined policies by the insurance provider.
-3. We will predict policy annual premium amount using Machine Learning techniques based on factors like patient's age, location, etc.
-
-## 🛠️ Built With
-
-![img1](https://user-images.githubusercontent.com/66792720/232314435-eaf54582-deb5-4970-ab55-2d9bf8976020.jpeg)
-Following technologies and libraries are used for the development of this project.
-
-- [React](https://reactjs.org/)
-- [Solidity](https://soliditylang.org/)
-- [Truffle](https://trufflesuite.com/)
-- [Mocha](https://mochajs.org/)
-- [Chai](https://chaijs.com/)
-- [Infura](https://infura.io/)
-
-<!-- GETTING STARTED -->
-
-## 📌 Installation
-
-To setup the project locally follow the steps below
-
-### 💻 Prerequisites
-
-- [Node.js](https://nodejs.org/en/download/)
-- [Ganache](https://trufflesuite.com/ganache/)
-- [Metamask Wallet Extension](https://docs.docker.com/compose/install/) or a Web3 browser like Brave
-
-### 🤖 Running the project.
-
-To set this up in the local repository:
-
-1. **Fork** and **clone** the project to your local system
-2. Copy the commands below to install the dependencies:
-
-```
-npm i -g truffle
-npm run client:install
-npm run truffle:install
+```mermaid
+graph TD
+    A[Patient / Doctor / Insurer] -->|Browser UI| B(React.js Frontend)
+    B -->|Transaction Request| C{MetaMask Provider}
+    C -->|Sign Tx & JSON-RPC| D[(Ganache Local EVM)]
+    
+    subgraph Blockchain Network
+        D -->|State Change| E[MediChain Smart Contract]
+        E --> F[Patient Data State]
+        E --> G[Doctor Registry State]
+        E --> H[Insurer Policy State]
+    end
+    
+    subgraph Decentralized Storage Protocol
+        B -.->|Store Encrypted File| I[(IPFS / Local mocked storage)]
+        I -.->|Return Content Hash| B
+    end
 ```
 
-3. Now, start a local Ethereum blockchain network on your system using Ganache. Ganache provides you with 10 testing accounts each with 100 ETH. 
+### Architectural Components:
+1. **Presentation Layer (React.js):** A responsive, clinically-themed user interface that allows users to seamlessly trigger blockchain events without needing to understand underlying cryptographic mechanisms.
+2. **Provider/Wallet Layer (MetaMask):** Manages the user's private keys, injects the Web3 provider into the browser, and cryptographically signs state-changing transactions to ensure authenticity.
+3. **Consensus & Execution Layer (Ganache / EVM):** Executes the compiled Solidity code. Validates transactions and groups them into blocks.
+4. **Storage Layer (IPFS/Mocked LocalStorage):** Heavy arbitrary medical files (like X-Rays or PDFs) are too expensive to store directly on-chain. They are stored off-chain, and only their unique cryptographic hash is stored on the Ethereum ledger.
 
-4. Obtain Infura API Key and API Secret for IPFS from [Infura Dashboard](https://infura.io/), and create a dedicated gateway for your project. Set the environment variables in `client/.env` file. Or you can rename `client/.env.example` to `client/.env`
+---
+
+## 3. Smart Contract Block Chart (Data Model)
+
+The integrity of the ecosystem lies in the structure of the Solidity smart contract. Below is a class diagram representing the interconnected relationships and data blocks mapped within the blockchain states.
+
+```mermaid
+classDiagram
+    class MediChain {
+        +mapping(address => Patient) patients
+        +mapping(address => Doctor) doctors
+        +mapping(address => Insurer) insurers
+        +mapping(uint => Claim) claims
+        +registerPatient()
+        +registerDoctor()
+        +registerInsurer()
+    }
+
+    class Patient {
+        +string name
+        +string email
+        +uint age
+        +string recordHash
+        +address[] authorizedDoctors
+        +bool policyActive
+        +Policy currentPolicy
+        +permitDoctor(address)
+        +buyPolicy(Policy)
+    }
+
+    class Doctor {
+        +string name
+        +string email
+        +addDiagnosis()
+    }
+
+    class Insurer {
+        +string name
+        +string email
+        +Policy[] policies
+        +address[] customers
+        +createPolicy()
+        +approveClaim()
+    }
+
+    class Treatment {
+        +string disease
+        +string treatment
+        +string prescriptionHash
+        +string date
+        +address doctor
+    }
+
+    MediChain "1" *-- "many" Patient
+    MediChain "1" *-- "many" Doctor
+    MediChain "1" *-- "many" Insurer
+    Patient "1" o-- "many" Treatment : Contains
+```
+
+---
+
+## 4. Operation Flowchart & User Journey
+
+MediChain orchestrates complex multi-party interactions. The following sequence diagram outlines a complete end-to-end journey from a Patient registering, to a Doctor diagnosing, to an Insurer verifying a financial claim.
+
+```mermaid
+sequenceDiagram
+    participant P as Patient (Wallet)
+    participant D as Doctor (Wallet)
+    participant I as Insurer (Wallet)
+    participant SC as Smart Contract (EVM)
+
+    P->>SC: registerPatient(name, details)
+    D->>SC: registerDoctor(name, details)
+    I->>SC: registerInsurer(name, details)
+    
+    Note over I,SC: Insurer creates a health policy
+    I->>SC: createPolicy(CoverValue, Premium)
+    
+    Note over P,SC: Patient buys a policy
+    P->>SC: subscribePolicy(policyID) paying Premium in ETH
+    
+    Note over P,D: Patient visits Doctor
+    P->>SC: authorizeDoctor(DoctorAddress)
+    
+    Note over D,SC: Doctor examines Patient
+    D->>SC: viewPatientHistory(PatientAddress)
+    SC-->>D: Returns Authorized Immutable History
+    D->>SC: appendDiagnosis(Disease, Treatment, FileHash)
+    
+    Note over P,SC: Patient files an insurance claim
+    P->>SC: fileClaim(Amount, DiagnosisRef)
+    
+    Note over I,SC: Insurer reviews the claim
+    I->>SC: verifyClaim(ClaimID)
+    SC-->>I: Returns cryptographically verified Doctor Diagnosis
+    I->>SC: approveClaim(ClaimID), transfers Payout ETH
+    SC-->>P: ETH Payout Received
+```
+
+---
+
+## 5. Security & Theoretical Advantages
+
+The mathematical foundation of this DApp solves inherent Web 2.0 flaws:
+* **Sybil Resistance & Proof of Identity:** Every transaction (e.g., adding a prescription) is signed by the Doctor's private key. The Insurer can mathematically prove *who* originated the diagnosis and *when* it occurred.
+* **No Single Point of Failure (SPOF):** Because the ledger is distributed, a hacker cannot simply infiltrate a hospital server and delete or encrypt a patient’s records. 
+* **Trustless Adjudication:** The patient does not need to blindly trust the insurer to act fairly, nor does the insurer must blindly trust the patient's paper documents. Both interact via the trustless EVM.
+
+---
+
+## 6. Comprehensive Setup (How to Run)
+
+### Prerequisites
+* **Node.js** (v14+)
+* **Ganache** (Local blockchain RPC provider)
+* **MetaMask** (Browser extension for Ethereum account management)
+
+### Installation & Execution
+
+**1. Clone the environment:**
 ```bash
-REACT_APP_INFURA_PROJECT_ID=...
-REACT_APP_INFURA_API_KEY_SECRET=...
-REACT_APP_INFURA_DEDICATED_GATEWAY=....
+git clone https://github.com/your-username/mediChain.git
+cd mediChain
 ```
 
-5. Then, copy the following commands to deploy the smart contracts to the local Ethereum blockchain and start the React app:
-
+**2. Initialize the Local EVM (Ganache):**
+Open a terminal and start the test network (this exposes the RPC at port `8545`):
+```bash
+npx ganache --port 8545
 ```
-npm run truffle:migrate
-npm run client:start
+
+**3. Compile & Deploy the Architectures (Smart Contracts):**
+In a new terminal process, reset and migrate the Solidity data structures to your local Ganache network:
+```bash
+cd truffle
+truffle migrate --reset
 ```
 
-6. Set up Metamask to connect to the local blockchain created by Ganache(i.e. [http://localhost:8545/](http://localhost:8545/))
+**4. Boot the React Client:**
+Navigate into the client folder, install packages, and spin up the frontend:
+```bash
+cd ../client
+npm install
+npm start
+```
+*The DApp is now live at `http://localhost:3000`.*
 
-7. Now, obtain the private keys of some of the accounts from Ganache and import the accounts into Metamask wallet.
+**5. Wallet Integration:**
+1. Open MetaMask -> **Add network manually**.
+2. RPC URL: `http://localhost:8545`, Chain ID: `1337`, Symbol: `ETH`.
+3. Import 3 different Private Keys generated by your Ganache terminal instance. Assign one wallet as a Patient, one as a Doctor, and one as an Insurer to test the complete sequence mapping!
 
-8. You're ready to go. Visit [http://localhost:3000/](http://localhost:3000/) to check out MediChain
+---
+
+## 7. Extensive Future Horizons
+
+1. **InterPlanetary File System (IPFS):**
+   Full implementation of IPFS hashes in place of `LocalStorage` mocking, creating a true, permanently distributed file system incapable of being censored or deleted by centralized web hosts.
+2. **Zero-Knowledge Rollups (ZK-Proofs):**
+   Upgrading privacy mechanics so patients can mathematically prove to an insurer that their medical diagnosis qualifies for a payout *without* revealing the exact illness name on the public ledger.
+3. **Chainlink Oracle Utilization:**
+   Preventing fraudulent doctor registrations by executing smart-contract queries via Chainlink Oracles to verify the registering `address` against the real-world National Medical Commission APIs. 
+4. **Tokenomics & Automated DeFi Yields:**
+   Deploying an ERC-20 utility token for the MediChain ecosystem. Insurers can automatically route pooled premium payments into Aave liquidity pools, using the generated interest to drive down the cost of healthcare premiums globally.

@@ -1,0 +1,75 @@
+=====================================================
+  MediChain - Steps to Run the Project
+=====================================================
+
+PREREQUISITES:
+  - Node.js (v14+)
+  - MetaMask browser extension
+  - A terminal (PowerShell / CMD / Git Bash)
+
+=====================================================
+
+STEP 1: Install Dependencies
+-----------------------------
+Open a terminal in the project root folder (mediChain/) and run:
+
+  npm run truffle:install
+  npm run client:install
+
+This installs packages for both the smart contracts (truffle/) and the React frontend (client/).
+
+
+STEP 2: Start Local Blockchain (Ganache)
+-----------------------------------------
+In a terminal, run:
+
+  npx ganache --port 8545
+
+Keep this terminal OPEN. It runs the local Ethereum blockchain on port 8545.
+
+
+STEP 3: Compile & Deploy Smart Contracts
+-----------------------------------------
+Open a NEW terminal in the project root and run:
+
+  npm run truffle:migrate
+
+This compiles the Solidity contracts and deploys them to your local Ganache network.
+
+
+STEP 4: Start the React Frontend
+----------------------------------
+In the same (or another new) terminal, run:
+
+  npm run client:start
+
+The app will open automatically at: http://localhost:3000
+
+
+STEP 5: Configure MetaMask
+----------------------------
+1. Open MetaMask in your browser.
+2. Click "Add network manually".
+3. Fill in:
+     - Network Name:  Ganache Local
+     - RPC URL:       http://localhost:8545
+     - Chain ID:      1337
+     - Currency:      ETH
+4. Import private keys from the Ganache terminal output.
+   - Use different accounts for Patient, Doctor, and Insurer roles.
+
+
+=====================================================
+  QUICK START (All commands in order)
+=====================================================
+
+Terminal 1 (keep running):
+  npx ganache --port 8545
+
+Terminal 2:
+  npm run truffle:install
+  npm run client:install
+  npm run truffle:migrate
+  npm run client:start
+
+=====================================================
